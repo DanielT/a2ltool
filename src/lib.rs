@@ -82,6 +82,12 @@ pub fn core(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let check = *arg_matches
         .get_one::<bool>("CHECK")
         .expect("option check must always exist");
+    let check_overlaps = *arg_matches
+        .get_one::<bool>("CHECK_OVERLAPS")
+        .expect("option check-overlaps must always exist");
+    let allow_aliases = *arg_matches
+        .get_one::<bool>("ALLOW_ALIASES")
+        .expect("option allow-aliases must always exist");
     let debugprint = *arg_matches
         .get_one::<bool>("DEBUGPRINT")
         .expect("option debugprint must always exist");
@@ -550,7 +556,7 @@ pub fn core(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     }
 
     // additional consistency checks
-    if check {
+    if check || check_overlaps {
         cond_print!(
             verbose,
             now,
@@ -559,7 +565,13 @@ pub fn core(args: impl Iterator<Item = OsString>) -> Result<(), String> {
                 input_filename.to_string_lossy()
             )
         );
-        let log_msgs = a2l_file.check();
+        let mut log_msgs = Vec::new();
+        if check {
+            log_msgs.extend(a2l_file.check());
+        }
+        if check_overlaps {
+            log_msgs.extend(a2l_file.check_overlapping_addresses(allow_aliases));
+        }
         if log_msgs.is_empty() {
             ext_println!(
                 verbose,
@@ -740,6 +752,19 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> ArgMatches {
         .long("check")
         .number_of_values(0)
         .action(clap::ArgAction::SetTrue)
+    )
+    .arg(Arg::new("CHECK_OVERLAPS")
+        .help("Check that no two CHARACTERISTICs or AXIS_PTS overlap in memory")
+        .long("check-overlaps")
+        .number_of_values(0)
+        .action(clap::ArgAction::SetTrue)
+    )
+    .arg(Arg::new("ALLOW_ALIASES")
+        .help("Do not report objects that use exactly the same memory in the overlap check")
+        .long("allow-aliases")
+        .number_of_values(0)
+        .action(clap::ArgAction::SetTrue)
+        .requires("CHECK_OVERLAPS")
     )
     .arg(Arg::new("CLEANUP")
         .help("Remove empty or unreferenced items")
@@ -1331,6 +1356,29 @@ mod test {
         // Passing the option --check should neither panic nor return an error
         // check_test.a2l has problems, and with --strict they are errors
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_option_check_overlaps() {
+        let args = vec![
+            OsString::from("a2ltool"),
+            OsString::from("fixtures/a2l/overlap_test.a2l"),
+            OsString::from("--check-overlaps"),
+            OsString::from("--strict"),
+        ];
+        let result = core(args.into_iter());
+        // overlap_test.a2l contains two CHARACTERISTICs at the same address
+        assert!(result.is_err());
+
+        let args = vec![
+            OsString::from("a2ltool"),
+            OsString::from("fixtures/a2l/overlap_test.a2l"),
+            OsString::from("--check-overlaps"),
+            OsString::from("--allow-aliases"),
+            OsString::from("--strict"),
+        ];
+        let result = core(args.into_iter());
+        assert!(result.is_ok());
     }
 
     #[test]

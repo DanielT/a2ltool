@@ -73,6 +73,10 @@ The following examples show how to use a2ltool for common use cases:
 
 `a2ltool input.a2l --check --strict`
 
+Also check that no two CHARACTERISTICs or AXIS_PTS overlap in memory. With `--allow-aliases`, objects that use exactly the same memory are not reported.
+
+`a2ltool input.a2l --check --check-overlaps --strict`
+
 #### Use response files containing command arguments
 
 Assume that the file `a2ltool.rsp` exists and contains valid arguments for `a2ltool`.
